@@ -169,7 +169,7 @@ def main() -> int:
     if ranks:
         q = lambda f: ranks[min(len(ranks) - 1, int(len(ranks) * f))]
         print(f"Amazon本体の販売分の売れ筋ランキング: 最上位 {ranks[0]} / 上位25% {q(.25)} / 中央 {q(.5)} / 下位25% {q(.75)}"
-              f" / 3万位以内 {sum(1 for x in ranks if x <= 30000)}点")
+              f" / 5000位以内 {sum(1 for x in ranks if x <= 5000)}点")
     return 0
 
 

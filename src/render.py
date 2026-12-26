@@ -8,7 +8,7 @@ from datetime import datetime, timedelta
 CONTACT_X = "limo_hrih"
 CONTACT_MAIL = "yuatsupanda@gmail.com"
 ARRIVAL_DAYS = 7  # 「新着入荷」枠に載せる日数
-HOT_RANK = 30000  # 売れ筋ランキングがこの順位以内なら「売れている」とみなす（購入数が取れないAPI版の代わりの目安）
+HOT_RANK = 5000  # 売れ筋ランキングがこの順位以内なら「売れている」とみなす（購入数が取れないAPI版の代わりの目安）
 
 from select_items import Product
 import base64 as _b64
