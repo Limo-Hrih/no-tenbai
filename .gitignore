@@ -10,3 +10,6 @@ data/sample_prev_amazon_asins.json.real
 data/seen_amazon_asins.json.real
 data/arrivals.json.real
 data/soldout.json.real
+data/api_extra.json.real
+today.txt
+make_real.log

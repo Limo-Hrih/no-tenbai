@@ -8,6 +8,7 @@ from datetime import datetime, timedelta
 CONTACT_X = "limo_hrih"
 CONTACT_MAIL = "yuatsupanda@gmail.com"
 ARRIVAL_DAYS = 7  # 「新着入荷」枠に載せる日数
+HOT_RANK = 30000  # 売れ筋ランキングがこの順位以内なら「売れている」とみなす（購入数が取れないAPI版の代わりの目安）
 
 from select_items import Product
 import base64 as _b64
@@ -153,13 +154,15 @@ def card(p: Product, stamp: str) -> str:
     meta = []
     if p.bought:
         meta.append(f'<span class="hot">過去1か月で{p.bought:,}点以上購入</span>')
+    elif p.rank and p.rank <= HOT_RANK:
+        meta.append(f'<span class="hot">{e(p.rank_label or "")}売れ筋 {p.rank:,}位</span>')
     if p.list_price and p.list_price > b.price:
         meta.append(f"希望価格 <s>{yen(p.list_price)}</s>")
     if moff is not None and moff >= 10:
         meta.append(f"転売相場 <s>{yen(p.market_low)}</s>")
     meta_html = "".join(f'<div class="meta">{m}</div>' for m in meta)
     return f'''
-<a class="card" href="{e(p.url)}" target="_blank" rel="sponsored noopener" data-grade="{e(grade_of(p.title))}" data-era="{e(era_of(p.title))}" data-off="{max(off or 0, moff or 0)}" data-moff="{moff or 0}" data-loff="{off or 0}" data-lp="{p.list_price or 0}" data-asin="{e(p.asin)}" data-price="{b.price}" data-bought="{p.bought or 0}">
+<a class="card" href="{e(p.url)}" target="_blank" rel="sponsored noopener" data-grade="{e(grade_of(p.title))}" data-era="{e(era_of(p.title))}" data-off="{max(off or 0, moff or 0)}" data-moff="{moff or 0}" data-loff="{off or 0}" data-lp="{p.list_price or 0}" data-asin="{e(p.asin)}" data-price="{b.price}" data-bought="{p.bought or 0}" data-pop="{p.pop}">
   <div class="thumb">{img}{badge}{f'<div class="tags">{tags}</div>' if tags else ''}</div>
   <div class="body">
     <h3 title="{e(p.title)}">{e(short_title(p.title))}</h3>
@@ -305,11 +308,13 @@ def render(fair: list[Product], resale_groups: list[dict], generated_at: datetim
     # 売れ行きの数字がない新着（発売前の新製品など）は目玉にしない。新着に売れ行きの数字がなければ全体から選ぶ（2026-11-28 マスター指示）
     def saving(p):
         return max((p.market_low or 0) - p.best.price, (p.list_price or 0) - p.best.price, 0)
-    pick = lambda ps: max(ps, key=lambda p: (p.bought, saving(p))) if ps else None
-    hero = pick([p for p in new_items if p.best.is_amazon and p.bought])
+    # Creators API版（2026-12）では購入数が取れないので、売れ筋ランキング（HOT_RANK位以内）で代える
+    selling = lambda p: p.bought or (p.rank and p.rank <= HOT_RANK)
+    pick = lambda ps: max(ps, key=lambda p: (p.pop, saving(p))) if ps else None
+    hero = pick([p for p in new_items if p.best.is_amazon and selling(p)])
     hero_is_new = hero is not None
     if hero is None:
-        hero = pick([p for p in fair if p.best.is_amazon and p.bought])
+        hero = pick([p for p in fair if p.best.is_amazon and selling(p)])
     if LITE:
         hero = None
     hero_html = ""
@@ -323,7 +328,7 @@ def render(fair: list[Product], resale_groups: list[dict], generated_at: datetim
       <span class="hero-k">{"新着の目玉" if hero_is_new else "いまの目玉"}{f"（{md(hero.arrived)} 入荷）" if hero_is_new and hero.arrived else ""}</span>
       <h3>{e(short_title(hero.title))}</h3>
       <div class="hero-price"><span class="hero-ref">{ref_label} <s>{yen(ref)}</s></span><span class="hero-arrow">▶</span><span class="hero-now">Amazon本体 <b>{yen(hero.best.price)}</b></span></div>
-      <div class="hero-save">{f"<b>{saving(hero):,}円</b> おトク　" if saving(hero) > 0 else ""}<small>過去1か月で{hero.bought:,}点以上購入</small></div>
+      <div class="hero-save">{f"<b>{saving(hero):,}円</b> おトク　" if saving(hero) > 0 else ""}<small>{f"過去1か月で{hero.bought:,}点以上購入" if hero.bought else f"{e(hero.rank_label or '')}売れ筋 {hero.rank:,}位"}</small></div>
       <span class="hero-btn">Amazonで見る ›</span>
     </div>
   </a>'''
@@ -349,12 +354,12 @@ def render(fair: list[Product], resale_groups: list[dict], generated_at: datetim
     n_amz = sum(1 for p in fair if p.best.is_amazon)
     stats_html = f'''<div class="stats"><span>今日の入荷 <b>{n_today}</b>点</span><span>売り切れ <b>{n_gone}</b>点</span><span>Amazon本体で買える <b>{n_amz}</b>点</span><small>{e(stamp)} 調べ</small></div>'''
     # 売れ筋：Amazonに「過去1か月で○点以上購入」と出ている商品
-    hot = sorted([p for p in fair if p.bought and p.best.is_amazon], key=lambda p: -p.bought)[:12]
+    hot = sorted([p for p in fair if selling(p) and p.best.is_amazon], key=lambda p: -p.pop)[:12]
     hot_html = (f'''
 <section class="corner corner-hot">
   <div class="chead"><span class="hud">HOT ／ 売れてます</span>
     <h2>いま売れてます！ なくなる前にチェック</h2>
-    <p class="clead">Amazonで「過去1か月で○点以上購入されました」と表示されている、売れ行きの良い商品です。人気の商品ほど、Amazon本体の在庫は早くなくなります。</p></div>
+    <p class="clead">{"Amazonの売れ筋ランキングが上位の、売れ行きの良い商品です。" if not any(p.bought for p in hot) else "Amazonで「過去1か月で○点以上購入されました」と表示されている、売れ行きの良い商品です。"}人気の商品ほど、Amazon本体の在庫は早くなくなります。</p></div>
   <div class="grid">{"".join(card(p, stamp) for p in hot)}</div>{soldout_html}
 </section>''' if hot and not LITE else (f'<section class="corner">{soldout_html}</section>' if soldout_html else ""))
     grade_btns = "".join(
@@ -712,7 +717,7 @@ html {{ -webkit-text-size-adjust:100%; text-size-adjust:100%; }}
   const n = (c, k) => +c.dataset[k] || 0;
   const cmp = {{
     off: (a, b) => n(b, 'off') - n(a, 'off') || n(a, 'price') - n(b, 'price'),
-    hot: (a, b) => n(b, 'bought') - n(a, 'bought') || n(b, 'off') - n(a, 'off'),
+    hot: (a, b) => n(b, 'pop') - n(a, 'pop') || n(b, 'off') - n(a, 'off'),
     new: (a, b) => b.dataset.asin.localeCompare(a.dataset.asin),
     old: (a, b) => a.dataset.asin.localeCompare(b.dataset.asin),
     price: (a, b) => n(a, 'price') - n(b, 'price'),

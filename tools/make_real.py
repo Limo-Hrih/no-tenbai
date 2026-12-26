@@ -86,6 +86,9 @@ def main() -> None:
     args = ap.parse_args()
 
     rows = parse(Path(args.today))
+    # Creators API版の収集（src/collect_api.py）が作る補足：APIが返した商品URLと売れ筋ランキング
+    extra_file = ROOT / "data" / "api_extra.json.real"
+    extra = json.loads(extra_file.read_text(encoding="utf-8")) if extra_file.exists() else {}
     items, catalog = [], []
     for r in rows:
         listings = []
@@ -98,12 +101,14 @@ def main() -> None:
             listings.append({"condition": {"value": "New"}, "availability": {"type": "IN_STOCK"},
                              "merchantInfo": {"id": "MKT", "name": "マーケットプレイス"},
                              "price": {"money": {"amount": r["med"]}}})
-        items.append({"asin": r["asin"], "detailPageURL": f"https://www.amazon.co.jp/dp/{r['asin']}?tag=limolimo-22",
+        ex = extra.get(r["asin"], {})
+        items.append({"asin": r["asin"], "detailPageURL": ex.get("url") or f"https://www.amazon.co.jp/dp/{r['asin']}?tag=limolimo-22",
                       "itemInfo": {"title": {"displayValue": r["title"]}},
                       "images": {"primary": {"medium": {"url": image_uri(r["img"])}}},
                       "offersV2": {"listings": listings}})
         c = {"asin": r["asin"], "official_name": r["title"], "bought": r["bought"],
-             "left": r["left"] if r["amazon"] else None}
+             "left": r["left"] if r["amazon"] else None,
+             "rank": ex.get("rank"), "rank_label": ex.get("rank_label")}
         if r["lp"]:
             c["official_price"] = r["lp"]
         catalog.append(c)

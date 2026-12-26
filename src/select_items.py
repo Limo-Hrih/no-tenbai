@@ -38,6 +38,17 @@ class Product:
     arrived: str | None = None      # Amazon本体で買えるようになった日（YYYY-MM-DD）。直近の分だけ
     bought: int | None = None       # Amazonの表示「過去1か月で○点以上購入されました」の○
     left: int | None = None         # Amazon本体の在庫が残りわずかなときの点数（Amazonの表示）
+    rank: int | None = None         # Amazonの売れ筋ランキング（Creators APIの websiteSalesRank。小さいほど売れている）
+    rank_label: str | None = None   # ランキングのカテゴリ名（例: ホビー）
+
+    @property
+    def pop(self) -> int:
+        """売れ行きの目安。購入数の表示があればそれを、なければランキングから作る（大きいほど売れている）。"""
+        if self.bought:
+            return 10**8 + self.bought
+        if self.rank:
+            return max(10**8 - self.rank, 1)
+        return 0
 
     @property
     def market_low(self) -> int | None:
@@ -109,7 +120,8 @@ def normalize(item: dict, catalog: dict) -> Product:
 
     return Product(asin, title, url, img, lp, src, offers,
                    resale_quarter=cat.get("resale_quarter"),
-                   bought=cat.get("bought"), left=cat.get("left"))
+                   bought=cat.get("bought"), left=cat.get("left"),
+                   rank=cat.get("rank"), rank_label=cat.get("rank_label"))
 
 
 def choose_fair_offer(p: Product, tolerance: float = DEFAULT_TOLERANCE) -> Offer | None:

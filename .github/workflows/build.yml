@@ -1,10 +1,12 @@
 name: build-and-deploy
 
+# Creators API で「Amazon本体が売っているガンプラ」を集め、ページを作って GitHub Pages に公開する。
+# Amazonの価格・商品名などはコミットしない（ASINの一覧だけを data/state/ に保存する）。
 on:
   workflow_dispatch:
-  # Creators APIが使えるようになったら、下の2行のコメントを外して毎日自動更新にする
+  # 動作を確かめたら、下の2行のコメントを外して毎日自動更新にする
   # schedule:
-  #   - cron: "0 21 * * *"   # 毎日 日本時間6:00
+  #   - cron: "45 13 * * *"   # 毎日 日本時間22:45
 
 permissions:
   contents: write
@@ -23,21 +25,37 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Build site
+      - run: pip install pillow
+      - name: 日付を決める（日本時間）
+        run: |
+          echo "DATE=$(TZ=Asia/Tokyo date +%F)" >> "$GITHUB_ENV"
+          echo "TIME=$(TZ=Asia/Tokyo date +%H:%M)" >> "$GITHUB_ENV"
+          echo "YESTERDAY=$(TZ=Asia/Tokyo date -d yesterday +%F)" >> "$GITHUB_ENV"
+      - name: Creators API で集める
         env:
           CREATORS_CREDENTIAL_ID: ${{ secrets.CREATORS_CREDENTIAL_ID }}
           CREATORS_CREDENTIAL_SECRET: ${{ secrets.CREATORS_CREDENTIAL_SECRET }}
           CREATORS_CREDENTIAL_VERSION: ${{ secrets.CREATORS_CREDENTIAL_VERSION }}
           PARTNER_TAG: ${{ secrets.PARTNER_TAG || 'limolimo-22' }}
-        run: python src/build.py --notice "テスト公開中です。使ってみた感想・ご意見をお聞かせください。"
-      # 「今日から」判定用のASIN一覧だけをコミットする（価格はコミットしない）
-      - name: Save ASIN state
+        run: python src/collect_api.py --date "$DATE" --time "$TIME" --out today.txt
+      - name: ページを作る
+        run: |
+          PREV="data/state/daily/$YESTERDAY.json"
+          if [ ! -f "$PREV" ]; then
+            PREV=$(ls data/state/daily/*.json | grep -v "/$DATE.json" | sort | tail -1)
+          fi
+          echo "前回: $PREV"
+          # 商品名・価格が出るので、ログには件数の行だけを出す（公開リポジトリのため）
+          python tools/make_real.py today.txt --prev-asins "$PREV" --save-asins "data/state/daily/$DATE.json" \
+            --notice "テスト公開中です。使ってみた感想・ご意見をお聞かせください。" --out dist/index.html > make_real.log
+          grep -E "^(Amazon本体の販売|今日から買えるようになった|販売が消えた|[0-9]+件を確認)" make_real.log | sed 's/ → .*//'
+      - name: ASINの記録をコミット
         run: |
           git config user.name "github-actions"
           git config user.email "github-actions@users.noreply.github.com"
-          git add data/state/amazon_asins.json
-          git diff --cached --quiet || git commit -m "update ASIN state"
-          git push
+          git add "data/state/daily/$DATE.json" data/state/catalog_asins.json
+          git diff --cached --quiet || git commit -m "daily ASINs $DATE"
+          git pull --rebase -q && git push
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
