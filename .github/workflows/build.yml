@@ -4,9 +4,8 @@ name: build-and-deploy
 # Amazonの価格・商品名などはコミットしない（ASINの一覧だけを data/state/ に保存する）。
 on:
   workflow_dispatch:
-  # 動作を確かめたら、下の2行のコメントを外して毎日自動更新にする
-  # schedule:
-  #   - cron: "45 13 * * *"   # 毎日 日本時間22:45
+  schedule:
+    - cron: "45 13 * * *"   # 毎日 日本時間22:45（GitHubの混み具合で数十分遅れることがある）
 
 permissions:
   contents: write
@@ -49,6 +48,8 @@ jobs:
           python tools/make_real.py today.txt --prev-asins "$PREV" --save-asins "data/state/daily/$DATE.json" \
             --notice "テスト公開中です。使ってみた感想・ご意見をお聞かせください。" --out dist/index.html > make_real.log
           grep -E "^(Amazon本体の販売|今日から買えるようになった|販売が消えた|[0-9]+件を確認)" make_real.log | sed 's/ → .*//'
+          # X告知の下書きと今日の数字（dist/x.json。定例作業がPagesから読む）
+          python tools/make_post.py today.txt --prev "$PREV" --out dist/x.json
       - name: ASINの記録をコミット
         run: |
           git config user.name "github-actions"
