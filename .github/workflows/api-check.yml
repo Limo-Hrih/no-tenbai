@@ -21,4 +21,4 @@ jobs:
           CREATORS_CREDENTIAL_SECRET: ${{ secrets.CREATORS_CREDENTIAL_SECRET }}
           CREATORS_CREDENTIAL_VERSION: ${{ secrets.CREATORS_CREDENTIAL_VERSION }}
           PARTNER_TAG: ${{ secrets.PARTNER_TAG || 'limolimo-22' }}
-        run: cd src && python api_check.py
+        run: cd src && python api_check.py && python api_check2.py

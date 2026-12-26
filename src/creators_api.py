@@ -110,7 +110,15 @@ class CreatorsClient:
             "Content-Type": "application/json",
             "x-marketplace": MARKETPLACE,
         }
-        return self._http(f"{API_BASE}/{operation}", json.dumps(payload).encode(), headers)
+        # 上限エラー（429）は少し待って再試行する（最大3回）
+        for attempt in range(4):
+            try:
+                return self._http(f"{API_BASE}/{operation}", json.dumps(payload).encode(), headers)
+            except CreatorsAPIError as e:
+                if "HTTP 429" not in str(e) or attempt == 3:
+                    raise
+                time.sleep(5 * (attempt + 1))
+                self._last_call = time.time()
 
     # ---- 操作 ----
     def get_items(self, asins: list[str]) -> list[dict]:
